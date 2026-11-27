@@ -7,7 +7,10 @@ type RateRule = { max: number; windowMs: number };
 
 const LIMITS: Record<RouteCategory, RateRule[]> = {
 	login: [{ max: 5, windowMs: 30 * 60 * 1000 }], // 5 запросов на 30 минут
-	refresh: [{ max: 2, windowMs: 60 * 1000 }], // 2 запроса в минуту
+	refresh: [
+		{ max: 5, windowMs: 60 * 1000 },
+		{ max: 100, windowMs: 60 * 60 * 1000 },
+	],
 	search: [
 		{ max: 5, windowMs: 60 * 1000 }, // до 5 запросов в минуту
 		{ max: 30, windowMs: 60 * 60 * 1000 }, // до 30 запросов в час
@@ -138,7 +141,7 @@ export async function handleRequest(request: Request): Promise<Response> {
 	try {
 		const targetUrl = new URL(url.pathname + url.search, "https://api.dtf.ru");
 		const reqHeaders = new Headers(request.headers);
-		for (const h of ["host", "origin", "referer", "cf-connecting-ip", "cf-ray", "accept-encoding", "content-length"]) {
+		for (const h of ["host", "origin", "referer", "cf-connecting-ip", "cf-ray", "x-forwarded-for", "accept-encoding", "content-length"]) {
 			reqHeaders.delete(h);
 		}
 		reqHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36");
@@ -155,7 +158,7 @@ export async function handleRequest(request: Request): Promise<Response> {
 			resHeaders.delete(h);
 		}
 
-		return new Response(await response.text(), {
+		return new Response(response.body === null ? null : await response.text(), {
 			status: response.status,
 			headers: resHeaders,
 		});

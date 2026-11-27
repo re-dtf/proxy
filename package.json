@@ -3,12 +3,14 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test src/proxy.test.ts",
+    "test": "node --experimental-strip-types --test src/proxy.test.ts src/yandex.test.ts",
+    "build:yandex": "esbuild src/yandex.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/yandex/index.js",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "wrangler": "^4.156.0",
     "@cloudflare/workers-types": "^5.20261031.1",
-    "typescript": "^7.0.2"
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.156.0"
   }
 }

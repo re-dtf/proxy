@@ -4,10 +4,69 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
+  deploy-yandex:
+    name: Deploy to Yandex Cloud
+    # В форке job запускается, когда задана переменная YC_FOLDER_ID (см. README).
+    if: vars.YC_FOLDER_ID != ''
+    runs-on: ubuntu-latest
+    concurrency: deploy-yandex
+    env:
+      FUNCTION_NAME: ${{ vars.YC_FUNCTION_NAME || 'redtf-proxy' }}
+      GATEWAY_NAME: ${{ vars.YC_GATEWAY_NAME || 'redtf-proxy' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:yandex
+
+      - name: Deploy function
+        id: function
+        uses: yc-actions/yc-sls-function@v5
+        with:
+          yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+          folder-id: ${{ vars.YC_FOLDER_ID }}
+          function-name: ${{ env.FUNCTION_NAME }}
+          runtime: nodejs22
+          entrypoint: dist/yandex/index.handler
+          include: ./dist/yandex
+          memory: 128Mb
+          execution-timeout: 10
+
+      - name: Fill gateway spec
+        env:
+          FUNCTION_ID: ${{ steps.function.outputs.function-id }}
+          YC_KEY: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+        run: |
+          SERVICE_ACCOUNT_ID=$(jq -r .service_account_id <<< "$YC_KEY")
+          test -n "$FUNCTION_ID" && test "$SERVICE_ACCOUNT_ID" != null
+          sed "s|\${FUNCTION_ID}|$FUNCTION_ID|g; s|\${SERVICE_ACCOUNT_ID}|$SERVICE_ACCOUNT_ID|g" yandex-gateway.yaml > dist/yandex-gateway.yaml
+
+      - name: Deploy API Gateway
+        id: gateway
+        uses: yc-actions/yc-api-gateway-deploy@v3
+        with:
+          yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+          folder-id: ${{ vars.YC_FOLDER_ID }}
+          gateway-name: ${{ env.GATEWAY_NAME }}
+          spec-file: dist/yandex-gateway.yaml
+
+      - name: Check proxy
+        env:
+          DOMAIN: ${{ steps.gateway.outputs.domain }}
+        run: |
+          url="https://${DOMAIN#https://}"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$url/" | grep -q '"ok":true'
+          echo "Адрес прокси для настроек reDTF: $url" >> "$GITHUB_STEP_SUMMARY"
+
   deploy-cloudflare:
     name: Deploy to Cloudflare
+    if: github.repository == 're-dtf/proxy'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

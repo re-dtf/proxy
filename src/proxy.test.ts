@@ -51,41 +51,40 @@ describe("reDTF proxy security & rate limiting", () => {
 		assert.equal(json.error, "Payload too large");
 	});
 
-	it("применяет рейт-лимит для refresh: 2 запроса в минуту на IP (429 на 3-й)", async () => {
-		const ip = "1.2.3.4";
-		const makeReq = () =>
+	it("применяет минутный и часовой лимиты для refresh на IP", async (t) => {
+		const makeReq = (ip = "1.2.3.4") =>
 			new Request("https://example.com/v3.4/auth/refresh", {
 				method: "POST",
 				headers: { "cf-connecting-ip": ip },
 				body: JSON.stringify({ token: "test" }),
 			});
 
-		// Подменим fetch, чтобы не слать реальный сетевой запрос в DTF во время теста
-		const originalFetch = globalThis.fetch;
-		globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+		const startedAt = 1_700_000_000_000;
+		let now = startedAt;
+		t.mock.method(Date, "now", () => now);
+		t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
 
-		try {
-			const res1 = await handleRequest(makeReq());
-			assert.equal(res1.status, 200);
-
-			const res2 = await handleRequest(makeReq());
-			assert.equal(res2.status, 200);
-
-			const res3 = await handleRequest(makeReq());
-			assert.equal(res3.status, 429);
-			assert.ok(res3.headers.get("Retry-After"));
-
-			// Другой IP не должен быть заблокирован
-			const reqOtherIp = new Request("https://example.com/v3.4/auth/refresh", {
-				method: "POST",
-				headers: { "cf-connecting-ip": "1.2.3.5" },
-				body: JSON.stringify({ token: "test" }),
-			});
-			const resOther = await handleRequest(reqOtherIp);
-			assert.equal(resOther.status, 200);
-		} finally {
-			globalThis.fetch = originalFetch;
+		for (let i = 0; i < 5; i++) {
+			assert.equal((await handleRequest(makeReq())).status, 200);
 		}
+		const minuteLimit = await handleRequest(makeReq());
+		assert.equal(minuteLimit.status, 429);
+		assert.equal(minuteLimit.headers.get("Retry-After"), "60");
+		assert.equal((await handleRequest(makeReq("1.2.3.5"))).status, 200);
+
+		for (let minute = 1; minute < 20; minute++) {
+			now += 60_000;
+			for (let i = 0; i < 5; i++) {
+				assert.equal((await handleRequest(makeReq())).status, 200);
+			}
+		}
+		now += 60_000;
+		const hourLimit = await handleRequest(makeReq());
+		assert.equal(hourLimit.status, 429);
+		assert.equal(hourLimit.headers.get("Retry-After"), "2400");
+
+		now = startedAt + 60 * 60_000;
+		assert.equal((await handleRequest(makeReq())).status, 200);
 	});
 
 	it("применяет рейт-лимит для login: 5 запросов на IP (429 на 6-й)", async () => {

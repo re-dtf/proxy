@@ -3,6 +3,10 @@
 .wrangler
 .vscode
 node_modules
+dist
+src/yandex.ts
+src/yandex.test.ts
+yandex-gateway.yaml
 package.json
 package-lock.json
 wrangler.toml
