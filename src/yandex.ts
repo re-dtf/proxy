@@ -23,7 +23,7 @@ export async function handler(event: GatewayEvent) {
 
 	const headers = new Headers(event.headers ?? undefined);
 	for (const [name, values] of Object.entries(event.multiValueHeaders ?? {})) {
-		headers.set(name, values.join(name.toLowerCase() === "cookie" ? "; " : ", "));
+		headers.set(name, values.join(", "));
 	}
 	// Для рейт-лимита берём IP из контекста API Gateway.
 	headers.delete("cf-connecting-ip");
@@ -40,8 +40,6 @@ export async function handler(event: GatewayEvent) {
 	});
 	const response = await handleRequest(request);
 	const responseHeaders = Object.fromEntries(response.headers);
-	const cookies = response.headers.getSetCookie();
-	delete responseHeaders["set-cookie"];
 	for (const name of ["connection", "keep-alive", "transfer-encoding", "upgrade", "trailer"]) {
 		delete responseHeaders[name];
 	}
@@ -49,7 +47,6 @@ export async function handler(event: GatewayEvent) {
 	return {
 		statusCode: response.status,
 		headers: responseHeaders,
-		...(cookies.length > 0 && { multiValueHeaders: { "set-cookie": cookies } }),
 		body: event.httpMethod === "HEAD" ? "" : await response.text(),
 		isBase64Encoded: false,
 	};

@@ -10,7 +10,8 @@ describe("reDTF proxy security & rate limiting", () => {
 		});
 		const res = await handleRequest(req);
 		assert.equal(res.status, 204);
-		assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://re-dtf.github.io");
+		assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+		assert.equal(res.headers.get("Access-Control-Allow-Credentials"), null);
 	});
 
 	it("обрабатывает пинг GET /", async () => {

@@ -24,6 +24,12 @@ const SEARCH_PATHS = new Set([
 ]);
 
 const MAX_BODY_BYTES = 32 * 1024; // 32 KB максимум для POST-запросов
+
+/**
+ * В DTF уходят только эти заголовки клиента: остальные (служебные заголовки шлюза и CDN, IP клиента) не нужны DTF
+ * и раскрывали бы данные пользователя. Эти же заголовки разрешены в CORS.
+ */
+const FORWARD_HEADERS = ["accept", "accept-language", "content-type", "jwtauthorization"];
 const rateLimitStore = new Map<string, number[]>();
 
 function getRouteCategory(method: string, pathname: string): RouteCategory | null {
@@ -86,11 +92,11 @@ function checkRateLimit(category: RouteCategory, ip: string, now = Date.now()): 
 
 export async function handleRequest(request: Request): Promise<Response> {
 	const url = new URL(request.url);
+	// Без credentials: клиент не шлёт куки, токены приходят в теле ответа
 	const corsHeaders: Record<string, string> = {
-		"Access-Control-Allow-Origin": request.headers.get("Origin") || "*",
+		"Access-Control-Allow-Origin": "*",
 		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-		"Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "*",
-		"Access-Control-Allow-Credentials": "true",
+		"Access-Control-Allow-Headers": FORWARD_HEADERS.join(", "),
 	};
 
 	if (request.method === "OPTIONS") {
@@ -140,9 +146,10 @@ export async function handleRequest(request: Request): Promise<Response> {
 	// 4. Проксирование запроса к API DTF
 	try {
 		const targetUrl = new URL(url.pathname + url.search, "https://api.dtf.ru");
-		const reqHeaders = new Headers(request.headers);
-		for (const h of ["host", "origin", "referer", "cf-connecting-ip", "cf-ray", "x-forwarded-for", "accept-encoding", "content-length"]) {
-			reqHeaders.delete(h);
+		const reqHeaders = new Headers();
+		for (const h of FORWARD_HEADERS) {
+			const value = request.headers.get(h);
+			if (value !== null) reqHeaders.set(h, value);
 		}
 		reqHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36");
 
@@ -154,7 +161,8 @@ export async function handleRequest(request: Request): Promise<Response> {
 
 		const resHeaders = new Headers(response.headers);
 		for (const [k, v] of Object.entries(corsHeaders)) resHeaders.set(k, v);
-		for (const h of ["content-encoding", "content-length", "content-security-policy"]) {
+		// Куки DTF на домене прокси не нужны и не должны там оседать
+		for (const h of ["content-encoding", "content-length", "content-security-policy", "set-cookie"]) {
 			resHeaders.delete(h);
 		}
 

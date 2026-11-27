@@ -23,8 +23,8 @@ test("шлюз передаёт пинг, CORS и отказы прокси", as
 	});
 	assert.equal(preflight.statusCode, 204);
 	assert.equal(preflight.body, "");
-	assert.equal(preflight.headers["access-control-allow-origin"], origin);
-	assert.equal(preflight.headers["access-control-allow-headers"], "jwtauthorization");
+	assert.equal(preflight.headers["access-control-allow-origin"], "*");
+	assert.equal(preflight.headers["access-control-allow-headers"], "accept, accept-language, content-type, jwtauthorization");
 	assert.equal((await handler({ ...event, path })).statusCode, 403);
 	assert.equal((await handler({
 		...event, path, httpMethod: "POST", body: Buffer.alloc(32 * 1024 + 1).toString("base64"),
@@ -32,7 +32,7 @@ test("шлюз передаёт пинг, CORS и отказы прокси", as
 	})).statusCode, 413);
 });
 
-test("шлюз сохраняет параметры поиска, multipart и лимит по IP из контекста", async (t) => {
+test("шлюз сохраняет параметры поиска, multipart и лимит по IP из контекста, а лишнее в DTF не пускает", async (t) => {
 	const form = new FormData();
 	form.append("token", "тест");
 	const multipart = new Response(form);
@@ -43,6 +43,8 @@ test("шлюз сохраняет параметры поиска, multipart и 
 		assert.equal(url.origin, "https://api.dtf.ru");
 		const headers = new Headers(init.headers);
 		assert.equal(headers.get("x-forwarded-for"), null);
+		assert.equal(headers.get("x-real-remote-address"), null);
+		assert.equal(headers.get("cookie"), null);
 		if (init.method === "GET") {
 			assert.equal(url.pathname, "/v2.10/search/posts");
 			assert.deepEqual(url.searchParams.getAll("q"), ["игры + DLC", "a&b"]);
@@ -68,13 +70,15 @@ test("шлюз сохраняет параметры поиска, multipart и 
 
 	const refresh = {
 		...event, path: "/v3.4/auth/refresh", httpMethod: "POST",
-		headers: { "Content-Type": contentType, Connection: "keep-alive" },
+		headers: { "Content-Type": contentType, Connection: "keep-alive", "X-Real-Remote-Address": "192.0.2.1", Cookie: "a=b" },
 		body: bytes.toString("base64"), isBase64Encoded: true,
 	};
 	const first = await handler(refresh);
 	assert.equal(first.statusCode, 200);
 	assert.equal(JSON.parse(first.body).data.accessToken, "test");
-	assert.deepEqual(first.multiValueHeaders?.["set-cookie"], cookies);
+	// Куки DTF на домене прокси не оседают
+	assert.equal(first.headers["set-cookie"], undefined);
+	assert.equal("multiValueHeaders" in first, false);
 	for (let i = 1; i < 5; i++) {
 		assert.equal((await handler(refresh)).statusCode, 200);
 	}
