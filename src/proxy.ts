@@ -12,8 +12,8 @@ const LIMITS: Record<RouteCategory, RateRule[]> = {
 		{ max: 100, windowMs: 60 * 60 * 1000 },
 	],
 	search: [
-		{ max: 5, windowMs: 60 * 1000 }, // до 5 запросов в минуту
-		{ max: 30, windowMs: 60 * 60 * 1000 }, // до 30 запросов в час
+		{ max: 10, windowMs: 60 * 1000 }, // до 10 запросов в минуту
+		{ max: 60, windowMs: 60 * 60 * 1000 }, // до 60 запросов в час
 	],
 };
 
