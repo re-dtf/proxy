@@ -1,0 +1,9 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "public"
+  edge_functions = "netlify/edge-functions"
+  ignore = "[ -n \"$CACHED_COMMIT_REF\" ] && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- netlify/ src/proxy.ts netlify.toml import_map.json package.json"
+
+[functions]
+  deno_import_map = "import_map.json"

@@ -91,6 +91,10 @@ function checkRateLimit(category: RouteCategory, ip: string, now = Date.now()): 
 }
 
 export async function handleRequest(request: Request): Promise<Response> {
+	return handleRequestWithIp(request, getClientIp(request));
+}
+
+export async function handleRequestWithIp(request: Request, ip: string): Promise<Response> {
 	const url = new URL(request.url);
 	// Без credentials: клиент не шлёт куки, токены приходят в теле ответа
 	const corsHeaders: Record<string, string> = {
@@ -128,8 +132,7 @@ export async function handleRequest(request: Request): Promise<Response> {
 	}
 
 	// 3. Рейт-лимит по IP
-	const ip = getClientIp(request);
-	const { limited, retryAfter } = checkRateLimit(category, ip);
+	const { limited, retryAfter } = checkRateLimit(category, ip.trim() || "unknown");
 	if (limited) {
 		return Response.json(
 			{ error: `Too many requests for ${category}. Try again in ${retryAfter}s.` },

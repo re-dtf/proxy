@@ -2,8 +2,11 @@
   "name": "dtf-auth-proxy",
   "version": "1.0.0",
   "type": "module",
+  "imports": {
+    "#proxy": "./src/proxy.ts"
+  },
   "scripts": {
-    "test": "node --experimental-strip-types --test src/proxy.test.ts src/yandex.test.ts",
+    "test": "node --experimental-strip-types --test src/proxy.test.ts src/yandex.test.ts src/netlify.test.ts",
     "build:yandex": "esbuild src/yandex.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/yandex/index.js",
     "deploy": "wrangler deploy"
   },

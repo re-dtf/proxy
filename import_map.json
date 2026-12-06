@@ -1,0 +1,5 @@
+{
+	"imports": {
+		"#proxy": "./src/proxy.ts"
+	}
+}
